@@ -1,0 +1,8 @@
+.git
+.gitignore
+.env
+.env.*
+*.zip
+*.log
+Dockerfile.txt
+gamehub_db.sql

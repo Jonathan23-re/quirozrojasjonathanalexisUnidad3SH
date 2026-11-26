@@ -1,0 +1,57 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_NAME: gamehub_db
+      DB_USER: gamehub_user
+      DB_PASSWORD: gamehub_pass_2026
+    depends_on:
+      db:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:alpine
+    container_name: gamehub_balancer
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - app
+
+  db:
+    image: mysql:8.4
+    container_name: gamehub_db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root_pass_2026
+      MYSQL_DATABASE: gamehub_db
+      MYSQL_USER: gamehub_user
+      MYSQL_PASSWORD: gamehub_pass_2026
+    volumes:
+      - gamehub_data:/var/lib/mysql
+      - ./gamehub_db.sql:/docker-entrypoint-initdb.d/gamehub_db.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot_pass_2026"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: gamehub_phpmyadmin
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: db
+      MYSQL_ROOT_PASSWORD: root_pass_2026
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  gamehub_data:

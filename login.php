@@ -1,48 +1,76 @@
 <?php
-// Cabeceras para permitir peticiones AJAX (CORS y formato JSON)
-header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
-header("Access-Control-Allow-Methods: POST");
-header("Access-Control-Allow-Headers: Content-Type");
 
-// Credenciales de conexión a MySQL en XAMPP
-$servidor = "localhost";
-$usuario_db = "root";
-$password_db = "";
-$dbname = "gamehub_db";
-
-$conexion = new mysqli($servidor, $usuario_db, $password_db, $dbname);
-
-// Validar conexión
-if ($conexion->connect_error) {
-    echo json_encode(["success" => false, "message" => "Error de conexión a la base de datos"]);
+if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
+    http_response_code(200);
     exit();
 }
 
-// Obtener los datos enviados mediante POST (en formato JSON)
+require_once "db_config.php";
+
+try {
+    $conexion = new mysqli($host, $usuario, $password, $baseDatos);
+    $conexion->set_charset("utf8mb4");
+} catch (mysqli_sql_exception $e) {
+    http_response_code(500);
+    echo json_encode([
+        "success" => false,
+        "message" => "Error de conexión a la base de datos"
+    ]);
+    exit();
+}
+
 $data = json_decode(file_get_contents("php://input"), true);
 
-if (isset($data['username']) && isset($data['password'])) {
-    $user = $conexion->real_escape_string($data['username']);
-    $pass = $data['password'];
+if (
+    !is_array($data) ||
+    !isset($data["username"]) ||
+    !isset($data["password"])
+) {
+    http_response_code(400);
+    echo json_encode([
+        "success" => false,
+        "message" => "Faltan datos en la petición"
+    ]);
+    exit();
+}
 
-    // Consulta para verificar el usuario en la base de datos
-    $sql = "SELECT * FROM usuarios WHERE username = '$user' AND password = '$pass'";
-    $resultado = $conexion->query($sql);
+$user = trim($data["username"]);
+$pass = $data["password"];
 
-    if ($resultado->num_rows > 0) {
-        $fila = $resultado->fetch_assoc();
+$sql = $conexion->prepare(
+    "SELECT username, password, role FROM users WHERE username = ?"
+);
+
+$sql->bind_param("s", $user);
+$sql->execute();
+
+$resultado = $sql->get_result();
+
+if ($resultado->num_rows === 1) {
+    $fila = $resultado->fetch_assoc();
+
+    if (password_verify($pass, $fila["password"])) {
         echo json_encode([
             "success" => true,
-            "rol" => $fila['rol'],
+            "username" => $fila["username"],
+            "rol" => $fila["role"],
+            "role" => $fila["role"],
             "message" => "Autenticación exitosa"
         ]);
     } else {
-        echo json_encode(["success" => false, "message" => "Usuario o contraseña incorrectos"]);
+        echo json_encode([
+            "success" => false,
+            "message" => "Usuario o contraseña incorrectos"
+        ]);
     }
 } else {
-    echo json_encode(["success" => false, "message" => "Faltan datos en la petición"]);
+    echo json_encode([
+        "success" => false,
+        "message" => "Usuario o contraseña incorrectos"
+    ]);
 }
 
+$sql->close();
 $conexion->close();
 ?>
